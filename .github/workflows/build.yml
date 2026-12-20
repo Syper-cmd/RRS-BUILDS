@@ -112,16 +112,48 @@ jobs:
           cmake --build build --config Release -j %NUMBER_OF_PROCESSORS%
           cmake --install build --config Release
 
-      - name: 7. Сборка дистрибутива (windeploy.bat)
-        shell: cmd
-        working-directory: scripts
+      - name: 7. Сборка дистрибутива и копирование всех DLL
+        shell: pwsh
         run: |
-          call windeploy.bat
+          # Запускаем стандартный windeploy.bat из папки scripts
+          Push-Location scripts
+          cmd /c windeploy.bat
+          Pop-Location
+
+          # Запускаем windeployqt напрямую для всех exe в D:\RRS-release\bin (подтянет Qt6Pdf.dll и плагины)
+          Get-ChildItem "D:\RRS-release\bin\*.exe" | ForEach-Object {
+            windeployqt.exe --release --no-translations $_.FullName
+          }
+
+          # Копируем все недостающие DLL из зависимостей (VSG, Assimp, SFML, OpenAL, Lua, FreeType, KTX) и из bin исходников
+          $dllSources = @(
+            "bin",
+            "D:\deps\vsg",
+            "D:\deps\glslang",
+            "D:\deps\openal",
+            "D:\deps\freetype",
+            "D:\deps\assimp",
+            "D:\deps\sfml",
+            "D:\deps\lua",
+            "D:\deps\ktx"
+          )
+          foreach ($src in $dllSources) {
+            if (Test-Path $src) {
+              Get-ChildItem -Path $src -Recurse -Filter "*.dll" | Copy-Item -Destination "D:\RRS-release\bin\" -Force -ErrorAction SilentlyContinue
+            }
+          }
+
+          # Докидываем недостающие папки ресурсов (cfg, data, routes и т.д.) в D:\RRS-release с сохранением структуры
+          $resDirs = @("cfg", "data", "docs", "fonts", "modules", "plugins", "routes", "sdk", "themes")
+          foreach ($dir in $resDirs) {
+            if (Test-Path $dir) {
+              Copy-Item -Path $dir -Destination "D:\RRS-release\" -Recurse -Force -ErrorAction SilentlyContinue
+            }
+          }
 
       - name: 8. Упаковка игры в 7z архив
         shell: pwsh
         run: |
-          Copy-Item -Path "bin\*", "cfg\*", "data\*", "docs\*", "fonts\*", "lib\*", "modules\*", "plugins\*", "routes\*", "sdk\*", "themes\*" -Destination "D:\RRS-release\" -Recurse -Force -ErrorAction SilentlyContinue
           7z a -t7z -mx=5 "D:\RRS-v1.10-Windows-x64.7z" "D:\RRS-release\*"
 
       - name: 9. Публикация в GitHub Releases
