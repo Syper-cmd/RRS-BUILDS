@@ -1,0 +1,124 @@
+name: Build RRS Windows (Release)
+
+on:
+  workflow_dispatch: # Кнопка ручного запуска во вкладке Actions
+
+env:
+  RRS_DEV_ROOT: D:\RRS-release
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: 1. Скачивание исходников RRS
+        uses: actions/checkout@v4
+
+      - name: 2. Установка Qt 6.8.0 и MinGW 13.1.0 (64-bit)
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.0'
+          host: 'windows'
+          target: 'desktop'
+          arch: 'win64_mingw'
+          install-deps: 'true'
+          tools: 'tools_mingw1310'
+
+      - name: 3. Установка LunarG Vulkan SDK
+        shell: pwsh
+        run: |
+          $vulkanUrl = "https://lunarg.com"
+          Invoke-WebRequest -Uri $vulkanUrl -OutFile "VulkanSDK.exe"
+          Start-Process -FilePath ".\VulkanSDK.exe" -ArgumentList "--accept-licenses", "--default-answer", "--confirm-command", "install" -Wait
+          Remove-Item "VulkanSDK.exe"
+          $vkPath = (Get-ChildItem "C:\VulkanSDK" | Sort-Object Name -Descending | Select-Object -First 1).FullName
+          echo "VULKAN_SDK=$vkPath" | Out-File -FilePath $env:GITHUB_ENV -Append
+          echo "$vkPath\Bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+
+      - name: 4. Скачивание и распаковка 9 библиотек с Яндекс.Диска
+        shell: pwsh
+        run: |
+          $depsRoot = "D:\deps"
+          New-Item -ItemType Directory -Force -Path $depsRoot | Out-Null
+
+          $archives = @{
+            "vsg"      = "https://disk.yandex.ru/d/_I9ibosjLmTNzw"
+            "glslang"  = "https://disk.yandex.ru/d/md06p8jG0TR_qQ"
+            "openal"   = "https://disk.yandex.ru/d/V_oLhQO8wCgbhA"
+            "freetype" = "https://disk.yandex.ru/d/IhbYx3RK_nd_wA"
+            "assimp"   = "https://disk.yandex.ru/d/wlYQh1Y9QbGJTA"
+            "sfml"     = "https://disk.yandex.ru/d/TcD86HGgLXUBEg"
+            "lua"      = "https://disk.yandex.ru/d/Yjn22Tw1LbZzAg"
+            "sol2"     = "https://disk.yandex.ru/d/w2ngAe1IiEtRAw"
+            "ktx"      = "https://disk.yandex.ru/d/lO_tmedzWTId-A"
+          }
+
+          foreach ($name in $archives.Keys) {
+            $pubUrl = $archives[$name]
+            Write-Host "Получение прямой ссылки для $name..."
+            $apiUrl = "https://yandex.net([uri]::EscapeDataString($pubUrl))"
+            $href = (Invoke-RestMethod -Uri $apiUrl).href
+            $archiveFile = "$depsRoot\$name.7z"
+            curl.exe -L -s "$href" -o "$archiveFile"
+            
+            $extractDir = "$depsRoot\$name"
+            New-Item -ItemType Directory -Force -Path $extractDir | Out-Null
+            7z x "$archiveFile" "-o$extractDir" -y | Out-Null
+            Remove-Item "$archiveFile"
+          }
+
+          # Автопоиск вложенных папок (на случай если внутри архива есть корневая директория)
+          function Find-Dir($base, $subpath) {
+            $found = Get-ChildItem -Path $base -Recurse -Directory -ErrorAction SilentlyContinue | Where-Object { $_.FullName -like "*$subpath" } | Select-Object -First 1
+            if ($found) { return $found.FullName }
+            return "$base\$subpath"
+          }
+
+          $ftConfig = Get-ChildItem -Path "$depsRoot\freetype" -Recurse -Filter "freetype-config.cmake" -ErrorAction SilentlyContinue | Select-Object -First 1
+          $ftRoot = if ($ftConfig) { (Get-Item $ftConfig.DirectoryName).Parent.Parent.Parent.FullName } else { (Get-ChildItem "$depsRoot\freetype" | Select-Object -First 1).FullName }
+
+          $envs = @(
+            "OPENAL_BIN=$(Find-Dir "$depsRoot\openal" "bin")",
+            "OpenAL_DIR=$(Find-Dir "$depsRoot\openal" "lib\cmake\OpenAL")",
+            "FREETYPE_DIR=$ftRoot",
+            "vsg_DIR=$(Find-Dir "$depsRoot\vsg" "lib\cmake\vsg")",
+            "vsgXchange_DIR=$(Find-Dir "$depsRoot\vsg" "lib\cmake\vsgXchange")",
+            "vsgImGui_DIR=$(Find-Dir "$depsRoot\vsg" "lib\cmake\vsgImGui")",
+            "glslang_DIR=$(Find-Dir "$depsRoot\glslang" "lib\cmake\glslang")",
+            "SPIRV-Tools_DIR=$(Find-Dir "$depsRoot\glslang" "lib\cmake\SPIRV-Tools")",
+            "SPIRV-Tools_DIR-opt=$(Find-Dir "$depsRoot\glslang" "lib\cmake\SPIRV-Tools-opt")",
+            "assimp_DIR=$(Find-Dir "$depsRoot\assimp" "lib\cmake\assimp-5.4")",
+            "SFML_DIR=$(Find-Dir "$depsRoot\sfml" "lib\cmake\SFML")",
+            "lua_DIR=$(Find-Dir "$depsRoot\lua" "lib\cmake\lua")",
+            "sol2_DIR=$(Find-Dir "$depsRoot\sol2" "lib\cmake\sol2")",
+            "Ktx_DIR=$(Find-Dir "$depsRoot\ktx" "lib\cmake\ktx")",
+            "ktx_DIR=$(Find-Dir "$depsRoot\ktx" "lib\cmake\ktx")"
+          )
+
+          $envs | Out-File -FilePath $env:GITHUB_ENV -Append
+          Write-Host "Переменные окружения настроены:"
+          $envs | ForEach-Object { Write-Host $_ }
+
+      - name: 5. Конфигурация CMake (Release, MinGW Makefiles)
+        shell: cmd
+        run: |
+          cmake -B build -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=%RRS_DEV_ROOT%
+
+      - name: 6. Компиляция и установка RRS
+        shell: cmd
+        run: |
+          cmake --build build --config Release -j %NUMBER_OF_PROCESSORS%
+          cmake --install build --config Release
+
+      - name: 7. Сборка дистрибутива (windeploy.bat)
+        shell: cmd
+        working-directory: scripts
+        run: |
+          call windeploy.bat
+
+      - name: 8. Упаковка и загрузка готовой игры (Artifact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: RRS-Windows-x64-Release
+          path: D:\RRS-release
+          compression-level: 6
