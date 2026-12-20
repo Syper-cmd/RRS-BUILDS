@@ -27,7 +27,7 @@ jobs:
       - name: 3. Установка LunarG Vulkan SDK
         shell: pwsh
         run: |
-          $vulkanUrl = "https://lunarg.com"
+          $vulkanUrl = "https://sdk.lunarg.com/sdk/download/1.4.370.0/windows/vulkansdk-windows-X64-1.4.370.0.exe"
           Invoke-WebRequest -Uri $vulkanUrl -OutFile "VulkanSDK.exe"
           Start-Process -FilePath ".\VulkanSDK.exe" -ArgumentList "--accept-licenses", "--default-answer", "--confirm-command", "install" -Wait
           Remove-Item "VulkanSDK.exe"
@@ -56,7 +56,7 @@ jobs:
           foreach ($name in $archives.Keys) {
             $pubUrl = $archives[$name]
             Write-Host "Получение прямой ссылки для $name..."
-            $apiUrl = "https://yandex.net([uri]::EscapeDataString($pubUrl))"
+            $apiUrl = "https://cloud-api.yandex.net/v1/disk/public/resources/download?public_key=$([uri]::EscapeDataString($pubUrl))"
             $href = (Invoke-RestMethod -Uri $apiUrl).href
             $archiveFile = "$depsRoot\$name.7z"
             curl.exe -L -s "$href" -o "$archiveFile"
