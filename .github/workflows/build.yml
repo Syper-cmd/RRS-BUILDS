@@ -121,6 +121,7 @@ jobs:
       - name: 8. Упаковка игры в 7z архив
         shell: pwsh
         run: |
+          Copy-Item -Path "bin\*", "cfg\*", "data\*", "docs\*", "fonts\*", "lib\*", "modules\*", "plugins\*", "routes\*", "sdk\*", "themes\*" -Destination "D:\RRS-release\" -Recurse -Force -ErrorAction SilentlyContinue
           7z a -t7z -mx=5 "D:\RRS-v1.10-Windows-x64.7z" "D:\RRS-release\*"
 
       - name: 9. Публикация в GitHub Releases
