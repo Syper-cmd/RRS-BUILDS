@@ -9,6 +9,7 @@ env:
 jobs:
   build-windows:
     runs-on: windows-latest
+    permissions: write-all
 
     steps:
       - name: 1. Скачивание исходников RRS
@@ -86,7 +87,7 @@ jobs:
             "vsgImGui_DIR=$(Find-Dir "$depsRoot\vsg" "lib\cmake\vsgImGui")",
             "glslang_DIR=$(Find-Dir "$depsRoot\glslang" "lib\cmake\glslang")",
             "SPIRV-Tools_DIR=$(Find-Dir "$depsRoot\glslang" "lib\cmake\SPIRV-Tools")",
-            "SPIRV-Tools_DIR-opt=$(Find-Dir "$depsRoot\glslang" "lib\cmake\SPIRV-Tools-opt")",
+            "SPIRV-Tools-opt_DIR=$(Find-Dir "$depsRoot\glslang" "lib\cmake\SPIRV-Tools-opt")",
             "assimp_DIR=$(Find-Dir "$depsRoot\assimp" "lib\cmake\assimp-5.4")",
             "SFML_DIR=$(Find-Dir "$depsRoot\sfml" "lib\cmake\SFML")",
             "lua_DIR=$(Find-Dir "$depsRoot\lua" "lib\cmake\lua")",
@@ -116,9 +117,16 @@ jobs:
         run: |
           call windeploy.bat
 
-      - name: 8. Упаковка и загрузка готовой игры (Artifact)
-        uses: actions/upload-artifact@v4
+      - name: 8. Упаковка игры в 7z архив
+        shell: pwsh
+        run: |
+          7z a -t7z -mx=5 "D:\RRS-v1.10-Windows-x64.7z" "D:\RRS-release\*"
+
+      - name: 9. Публикация в GitHub Releases
+        uses: softprops/action-gh-release@v2
         with:
-          name: RRS-Windows-x64-Release
-          path: D:\RRS-release
-          compression-level: 6
+          tag_name: build-${{ github.run_number }}
+          name: "RRS v1.10.0-devel (Build #${{ github.run_number }})"
+          body: "Автоматическая сборка ветки ${{ github.ref_name }} от коммита ${{ github.sha }}"
+          files: D:\RRS-v1.10-Windows-x64.7z
+
