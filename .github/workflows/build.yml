@@ -14,7 +14,7 @@ jobs:
     steps:
       - name: 1. Скачивание исходников RRS
         uses: actions/checkout@v4
-
+        
       - name: 2. Установка Qt 6.8.0 и MinGW 13.1.0 (64-bit)
         uses: jurplel/install-qt-action@v4
         with:
@@ -24,6 +24,7 @@ jobs:
           arch: 'win64_mingw'
           install-deps: 'true'
           tools: 'tools_mingw1310'
+          modules: 'qtpdf'
 
       - name: 3. Установка LunarG Vulkan SDK
         shell: pwsh
