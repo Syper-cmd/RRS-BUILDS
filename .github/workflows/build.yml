@@ -150,7 +150,9 @@ jobs:
           Copy-Item -Path "$mingwBin\lib*.dll" -Destination "D:\RRS-release\bin\" -Force -ErrorAction SilentlyContinue
 
           $qtBin = (Get-Command windeployqt.exe).Source | Split-Path
-          Copy-Item -Path "$qtBin\Qt6Pdf*.dll" -Destination "D:\RRS-release\bin\" -Force -ErrorAction SilentlyContinue
+          $qtRoot = Split-Path $qtBin
+          Copy-Item -Path "$qtBin\Qt6*.dll" -Destination "D:\RRS-release\bin\" -Force
+          Copy-Item -Path "$qtRoot\plugins\*" -Destination "D:\RRS-release\bin\" -Recurse -Force
 
           # 6. Забираем ВСЕ .dll из 9 скачанных библиотек (VSG, Assimp, SFML, OpenAL, Lua, FreeType, KTX)
           Get-ChildItem -Path "D:\deps" -Recurse -Filter "*.dll" | Copy-Item -Destination "D:\RRS-release\bin\" -Force -ErrorAction SilentlyContinue
