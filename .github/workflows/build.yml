@@ -115,17 +115,24 @@ jobs:
       - name: 7. Сборка дистрибутива и копирование всех DLL
         shell: pwsh
         run: |
-          # Запускаем стандартный windeploy.bat из папки scripts
+          # 1. Запускаем стандартный windeploy.bat из папки scripts
           Push-Location scripts
           cmd /c windeploy.bat
           Pop-Location
 
-          # Запускаем windeployqt напрямую для всех exe в D:\RRS-release\bin (подтянет Qt6Pdf.dll и плагины)
-          Get-ChildItem "D:\RRS-release\bin\*.exe" | ForEach-Object {
+          # 2. Дополнительно прогоняем windeployqt только по игровым exe (исключая ktx.exe)
+          Get-ChildItem "D:\RRS-release\bin\*.exe" | Where-Object { $_.Name -ne "ktx.exe" } | ForEach-Object {
             windeployqt.exe --release --no-translations $_.FullName
           }
 
-          # Копируем все недостающие DLL из зависимостей (VSG, Assimp, SFML, OpenAL, Lua, FreeType, KTX) и из bin исходников
+          # 3. Копируем рантайм-библиотеки MinGW (libstdc++-6.dll, libgcc_s_seh-1.dll, libwinpthread-1.dll) и Qt6Pdf.dll
+          $mingwBin = (Get-Command g++.exe).Source | Split-Path
+          Copy-Item -Path "$mingwBin\lib*.dll" -Destination "D:\RRS-release\bin\" -Force -ErrorAction SilentlyContinue
+
+          $qtBin = (Get-Command windeployqt.exe).Source | Split-Path
+          Copy-Item -Path "$qtBin\Qt6Pdf*.dll" -Destination "D:\RRS-release\bin\" -Force -ErrorAction SilentlyContinue
+
+          # 4. Копируем все недостающие DLL из зависимостей и из bin исходников
           $dllSources = @(
             "bin",
             "D:\deps\vsg",
@@ -143,7 +150,7 @@ jobs:
             }
           }
 
-          # Докидываем недостающие папки ресурсов (cfg, data, routes и т.д.) в D:\RRS-release с сохранением структуры
+          # 5. Докидываем недостающие папки ресурсов в D:\RRS-release с сохранением структуры
           $resDirs = @("cfg", "data", "docs", "fonts", "modules", "plugins", "routes", "sdk", "themes")
           foreach ($dir in $resDirs) {
             if (Test-Path $dir) {
