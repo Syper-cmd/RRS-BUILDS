@@ -112,53 +112,56 @@ jobs:
           cmake --build build --config Release -j %NUMBER_OF_PROCESSORS%
           cmake --install build --config Release
 
-      - name: 7. Сборка дистрибутива и копирование всех DLL
+      - name: 7. Сбор всего скомпилированного и всех зависимостей
         shell: pwsh
         run: |
-          # 1. Запускаем стандартный windeploy.bat из папки scripts
+          # Создаем папки назначения
+          New-Item -ItemType Directory -Force -Path "D:\RRS-release\bin" | Out-Null
+
+          # 1. Запускаем стандартный windeploy.bat (он копирует файлы из папок репозитория и качает базовые Qt DLL)
           Push-Location scripts
           cmd /c windeploy.bat
           Pop-Location
 
-          # 2. Дополнительно прогоняем windeployqt только по игровым exe (исключая ktx.exe)
-          Get-ChildItem "D:\RRS-release\bin\*.exe" | Where-Object { $_.Name -ne "ktx.exe" } | ForEach-Object {
-            windeployqt.exe --release --no-translations $_.FullName
+          # 2. Забираем ВСЕ скомпилированные .exe из папки build (кроме служебных тестов CMake)
+          Get-ChildItem -Path "build" -Recurse -Filter "*.exe" | Where-Object { $_.FullName -notmatch "CMakeFiles" } | ForEach-Object {
+            Write-Host "Копирую EXE: $($_.FullName)"
+            Copy-Item -Path $_.FullName -Destination "D:\RRS-release\bin\" -Force
           }
 
-          # 3. Копируем рантайм-библиотеки MinGW (libstdc++-6.dll, libgcc_s_seh-1.dll, libwinpthread-1.dll) и Qt6Pdf.dll
+          # 3. Забираем ВСЕ скомпилированные .dll из папки build (модули поездов, приборы, плагины)
+          Get-ChildItem -Path "build" -Recurse -Filter "*.dll" | Where-Object { $_.FullName -notmatch "CMakeFiles" } | ForEach-Object {
+            Write-Host "Копирую DLL из build: $($_.FullName)"
+            Copy-Item -Path $_.FullName -Destination "D:\RRS-release\bin\" -Force
+          }
+
+          # 4. Прогоняем windeployqt по ВСЕМ exe в D:\RRS-release\bin (игнорируем ошибки на не-Qt утилитах вроде ktx.exe)
+          Get-ChildItem "D:\RRS-release\bin\*.exe" | ForEach-Object {
+            windeployqt.exe --release --no-translations $_.FullName 2>$null
+          }
+
+          # 5. Забираем рантайм MinGW и все модули Qt6Pdf
           $mingwBin = (Get-Command g++.exe).Source | Split-Path
           Copy-Item -Path "$mingwBin\lib*.dll" -Destination "D:\RRS-release\bin\" -Force -ErrorAction SilentlyContinue
 
           $qtBin = (Get-Command windeployqt.exe).Source | Split-Path
           Copy-Item -Path "$qtBin\Qt6Pdf*.dll" -Destination "D:\RRS-release\bin\" -Force -ErrorAction SilentlyContinue
 
-          # 4. Копируем все недостающие DLL из зависимостей и из bin исходников
-          $dllSources = @(
-            "bin",
-            "D:\deps\vsg",
-            "D:\deps\glslang",
-            "D:\deps\openal",
-            "D:\deps\freetype",
-            "D:\deps\assimp",
-            "D:\deps\sfml",
-            "D:\deps\lua",
-            "D:\deps\ktx"
-          )
-          foreach ($src in $dllSources) {
-            if (Test-Path $src) {
-              Get-ChildItem -Path $src -Recurse -Filter "*.dll" | Copy-Item -Destination "D:\RRS-release\bin\" -Force -ErrorAction SilentlyContinue
-            }
-          }
+          # 6. Забираем ВСЕ .dll из 9 скачанных библиотек (VSG, Assimp, SFML, OpenAL, Lua, FreeType, KTX)
+          Get-ChildItem -Path "D:\deps" -Recurse -Filter "*.dll" | Copy-Item -Destination "D:\RRS-release\bin\" -Force -ErrorAction SilentlyContinue
 
-          # 5. Докидываем недостающие папки ресурсов в D:\RRS-release с сохранением структуры
-          $resDirs = @("cfg", "data", "docs", "fonts", "modules", "plugins", "routes", "sdk", "themes")
-          foreach ($dir in $resDirs) {
+          # 7. Копируем ВСЕ папки репозитория (bin, cfg, data, docs, fonts, lib, modules, plugins, routes, sdk, themes) поверх D:\RRS-release
+          $repoDirs = @("bin", "cfg", "data", "docs", "fonts", "lib", "modules", "plugins", "routes", "sdk", "themes")
+          foreach ($dir in $repoDirs) {
             if (Test-Path $dir) {
               Copy-Item -Path $dir -Destination "D:\RRS-release\" -Recurse -Force -ErrorAction SilentlyContinue
             }
           }
 
-      - name: 8. Упаковка игры в 7z архив
+          Write-Host "=== ИТОГОВЫЙ СПИСОК EXE В АРХИВЕ ==="
+          Get-ChildItem "D:\RRS-release\bin\*.exe" | ForEach-Object { Write-Host $_.Name }
+
+      - name: 8. Упаковка всей игры в 7z архив
         shell: pwsh
         run: |
           7z a -t7z -mx=5 "D:\RRS-v1.10-Windows-x64.7z" "D:\RRS-release\*"
