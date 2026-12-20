@@ -135,10 +135,13 @@ jobs:
             Copy-Item -Path $_.FullName -Destination "D:\RRS-release\bin\" -Force
           }
 
-          # 4. Прогоняем windeployqt по ВСЕМ exe в D:\RRS-release\bin (игнорируем ошибки на не-Qt утилитах вроде ktx.exe)
+          # 4. Прогоняем windeployqt только по тем exe, которые реально используют Qt6
           Get-ChildItem "D:\RRS-release\bin\*.exe" | ForEach-Object {
-            windeployqt.exe --release --no-translations $_.FullName 2>$null
+            if (Select-String -Path $_.FullName -Pattern "Qt6Core.dll" -Quiet) {
+              windeployqt.exe --release --no-translations $_.FullName
+            }
           }
+
 
           # 5. Забираем рантайм MinGW и все модули Qt6Pdf
           $mingwBin = (Get-Command g++.exe).Source | Split-Path
@@ -160,7 +163,6 @@ jobs:
 
           Write-Host "=== ИТОГОВЫЙ СПИСОК EXE В АРХИВЕ ==="
           Get-ChildItem "D:\RRS-release\bin\*.exe" | ForEach-Object { Write-Host $_.Name }
-          $global:LASTEXITCODE = 0
 
       - name: 8. Упаковка всей игры в 7z архив
         shell: pwsh
