@@ -135,15 +135,17 @@ jobs:
             Copy-Item -Path $_.FullName -Destination "D:\RRS-release\bin\" -Force
           }
 
-          # 4. Прогоняем windeployqt только по тем exe, которые реально используют Qt6
-          Get-ChildItem "D:\RRS-release\bin\*.exe" | ForEach-Object {
-            if (Select-String -Path $_.FullName -Pattern "Qt6Core.dll" -Quiet) {
-              windeployqt.exe --release --no-translations $_.FullName
+          # 4. Запускаем windeployqt напрямую для всех GUI-приложений Qt
+          $qtApps = @("launcher.exe", "route_editor.exe", "admin-panel.exe", "display-player.exe", "route-map.exe")
+          foreach ($app in $qtApps) {
+            $appPath = "D:\RRS-release\bin\$app"
+            if (Test-Path $appPath) {
+              Write-Host "Собираю Qt DLL для $app..."
+              windeployqt.exe --release --no-translations $appPath
             }
           }
 
-
-          # 5. Забираем рантайм MinGW и все модули Qt6Pdf
+          # 5. На всякий случай докидываем рантайм MinGW и Qt6Pdf из папки Qt
           $mingwBin = (Get-Command g++.exe).Source | Split-Path
           Copy-Item -Path "$mingwBin\lib*.dll" -Destination "D:\RRS-release\bin\" -Force -ErrorAction SilentlyContinue
 
@@ -160,6 +162,9 @@ jobs:
               Copy-Item -Path $dir -Destination "D:\RRS-release\" -Recurse -Force -ErrorAction SilentlyContinue
             }
           }
+          
+          # 8. Копируем все .dll из lib (включая CfgEditor.dll) в bin, чтобы экзешники видели их при запуске
+          Copy-Item -Path "D:\RRS-release\lib\*.dll" -Destination "D:\RRS-release\bin\" -Force -ErrorAction SilentlyContinue
 
           Write-Host "=== ИТОГОВЫЙ СПИСОК EXE В АРХИВЕ ==="
           Get-ChildItem "D:\RRS-release\bin\*.exe" | ForEach-Object { Write-Host $_.Name }
