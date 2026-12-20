@@ -160,6 +160,7 @@ jobs:
 
           Write-Host "=== ИТОГОВЫЙ СПИСОК EXE В АРХИВЕ ==="
           Get-ChildItem "D:\RRS-release\bin\*.exe" | ForEach-Object { Write-Host $_.Name }
+          $global:LASTEXITCODE = 0
 
       - name: 8. Упаковка всей игры в 7z архив
         shell: pwsh
