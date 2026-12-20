@@ -103,7 +103,7 @@ jobs:
       - name: 5. Конфигурация CMake (Release, MinGW Makefiles)
         shell: cmd
         run: |
-          cmake -B build -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=%RRS_DEV_ROOT%
+          cmake -B build -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=%RRS_DEV_ROOT% -DCMAKE_POLICY_VERSION_MINIMUM=3.5
 
       - name: 6. Компиляция и установка RRS
         shell: cmd
